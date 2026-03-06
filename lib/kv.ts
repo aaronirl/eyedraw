@@ -47,6 +47,37 @@ export async function resetCanvas(): Promise<void> {
   }
 }
 
+const LAST_AUTO_RESET_KEY = "eyedraw:lastAutoResetAt";
+const AUTO_RESET_COOLDOWN_MS = 4.5 * 60 * 1000;
+
+export async function getLastAutoResetAt(): Promise<number | null> {
+  if (!hasKv()) return null;
+  try {
+    const v = await kv.get<number>(LAST_AUTO_RESET_KEY);
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setLastAutoResetAt(ts: number): Promise<void> {
+  if (!hasKv()) return;
+  try {
+    await kv.set(LAST_AUTO_RESET_KEY, ts);
+  } catch {
+    // ignore
+  }
+}
+
+export async function tryAutoReset(): Promise<boolean> {
+  const last = await getLastAutoResetAt();
+  const now = Date.now();
+  if (last != null && now - last < AUTO_RESET_COOLDOWN_MS) return false;
+  await resetCanvas();
+  await setLastAutoResetAt(now);
+  return true;
+}
+
 const CURSORS_KEY = "eyedraw:cursors";
 const CURSOR_TTL_MS = 15_000;
 

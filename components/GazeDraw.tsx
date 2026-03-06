@@ -13,6 +13,7 @@ function genId() {
 
 const POLL_MS = 900;
 const CURSOR_POLL_MS = 400;
+const FIVE_MIN_MS = 5 * 60 * 1000;
 const EAR_THRESHOLD = 0.21;
 const LONG_BLINK_MS = 400;
 const QUICK_BLINK_MS = 150;
@@ -84,6 +85,8 @@ export default function GazeDraw() {
   const [smoothness, setSmoothness] = useState(50);
   const [cursorPosition, setCursorPosition] = useState<Point | null>(null);
   const [otherCursors, setOtherCursors] = useState<{ id: string; x: number; y: number; emoji: string }[]>([]);
+  const [resetCountdown, setResetCountdown] = useState<number>(0);
+  const nextResetAtRef = useRef<number>(0);
   const [status, setStatus] = useState<"loading" | "calibrating" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const lastGazeRef = useRef<Point | null>(null);
@@ -168,6 +171,33 @@ export default function GazeDraw() {
     const t = setInterval(fetchCursors, CURSOR_POLL_MS);
     return () => clearInterval(t);
   }, [status, fetchCursors]);
+
+  useEffect(() => {
+    const tick = () => {
+      const now = Date.now();
+      if (nextResetAtRef.current === 0) {
+        nextResetAtRef.current = Math.ceil(now / FIVE_MIN_MS) * FIVE_MIN_MS;
+      }
+      const remaining = Math.max(0, Math.ceil((nextResetAtRef.current - now) / 1000));
+      setResetCountdown(remaining);
+      if (remaining === 0) {
+        nextResetAtRef.current = Math.ceil(now / FIVE_MIN_MS) * FIVE_MIN_MS;
+        fetch("/api/canvas/auto-reset", { method: "POST" })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data?.reset) {
+              setStrokes([]);
+              setCurrentPoints([]);
+              fetchStrokes();
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [fetchStrokes]);
 
   const pushStroke = useCallback(
     async (points: Point[], strokeColor: string, strokeWidth: number) => {
@@ -438,6 +468,9 @@ export default function GazeDraw() {
           </button>
         </div>
       )}
+      <div className="absolute bottom-4 right-4 px-2 py-1 rounded bg-[#1a1a2e]/80 text-zinc-500 text-sm tabular-nums pointer-events-none">
+        Next reset: {Math.floor(resetCountdown / 60)}:{(resetCountdown % 60).toString().padStart(2, "0")}
+      </div>
     </div>
   );
 }
