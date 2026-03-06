@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas-bg: #1a1a2e;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--canvas-bg);
+}
